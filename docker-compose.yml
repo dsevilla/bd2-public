@@ -9,3 +9,5 @@ services:
       - JUPYTER_TOKEN=bd2
     volumes:
       - .:/home/jovyan/work/bd2
+    # Directorio de trabajo al iniciar el notebook
+    working_dir: /home/jovyan/work/bd2

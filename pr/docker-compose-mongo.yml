@@ -16,7 +16,7 @@ services:
         condition: service_healthy
 
   mongo:
-    image: mongo:8
+    image: mongo:9.0
     ports:
       - "27017:27017"
     healthcheck:
@@ -25,4 +25,3 @@ services:
       timeout: 5s
       retries: 5
       start_period: 10s
-      start_interval: 10s

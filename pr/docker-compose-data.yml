@@ -10,3 +10,5 @@ services:
     environment:
       - JUPYTER_TOKEN=bd2
       - GRANT_SUDO=yes
+    # Directorio de trabajo al iniciar el notebook
+    working_dir: /home/jovyan/work/bd2

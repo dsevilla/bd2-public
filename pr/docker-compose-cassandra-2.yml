@@ -4,11 +4,10 @@ networks:
 
 services:
   cassandra1:
-    image: "cassandra:latest"
+    image: "cassandra:5"
     container_name: "cassandra1"
     ports:
-      - 7000
-      - 9042
+      - "9042:9042"
     networks:
       - cassandra-net
     volumes:
@@ -20,20 +19,27 @@ services:
       - CASSANDRA_CLUSTER_NAME=my-cluster
       - CASSANDRA_ENDPOINT_SNITCH=GossipingPropertyFileSnitch
       - CASSANDRA_DC=my-datacenter-1
+      # Heap fijo: sin esto, Cassandra 5 reserva al arrancar la mitad de la RAM
+      # del equipo. Se puede cambiar con la variable CASSANDRA_MAX_HEAP_SIZE.
+      - MAX_HEAP_SIZE=${CASSANDRA_MAX_HEAP_SIZE:-4G}
     restart: on-failure
-    command: bash -c 'sed -i -e "s/\(batch_size_warn_threshold:\).*/\\1 128KiB/;s/\(batch_size_fail_threshold:\).*/\\1 1024KiB/;s/\(materialized_views_enabled:\).*/\\1 true/" /etc/cassandra/cassandra.yaml && /usr/local/bin/docker-entrypoint.sh cassandra -f'
+    # Cassandra sólo lee cassandra.yaml: se copia encima cassandra_latest.yaml, la
+    # configuración para instalaciones nuevas (índices SAI por omisión, SSTables
+    # BTI, memtables trie, UnifiedCompactionStrategy), y después se ajusta. Las
+    # vistas materializadas se activan porque se usan en la sesión 6.
+    command: bash -c 'cp /etc/cassandra/cassandra_latest.yaml /etc/cassandra/cassandra.yaml && sed -i -e "s/\(storage_port:\).*/\\1 7070/;s/\(batch_size_warn_threshold:\).*/\\1 128KiB/;s/\(batch_size_fail_threshold:\).*/\\1 1024KiB/;s/\(materialized_views_enabled:\).*/\\1 true/" /etc/cassandra/cassandra.yaml && /usr/local/bin/docker-entrypoint.sh cassandra -f'
     healthcheck:
-      test: ["CMD-SHELL", "nodetool status"]
-      interval: 2m
-      start_period: 2m
-      timeout: 10s
-      retries: 3
+      test: ["CMD", "cqlsh", "-e", "SELECT now() FROM system.local;"]
+      interval: 30s
+      start_period: 60s
+      timeout: 15s
+      retries: 5
 
   cassandra2:
-    image: "cassandra:latest"
+    image: "cassandra:5"
     container_name: "cassandra2"
     ports:
-      - 9042
+      - "9043:9042"
     networks:
       - cassandra-net
     environment:
@@ -43,18 +49,25 @@ services:
       - CASSANDRA_CLUSTER_NAME=my-cluster
       - CASSANDRA_ENDPOINT_SNITCH=GossipingPropertyFileSnitch
       - CASSANDRA_DC=my-datacenter-1
-      - CASSANDRA_SEEDS=cassandra1
+      - CASSANDRA_SEEDS=cassandra1:7070
+      # Heap fijo: sin esto, Cassandra 5 reserva al arrancar la mitad de la RAM
+      # del equipo. Se puede cambiar con la variable CASSANDRA_MAX_HEAP_SIZE.
+      - MAX_HEAP_SIZE=${CASSANDRA_MAX_HEAP_SIZE:-4G}
     depends_on:
       cassandra1:
         condition: service_healthy
     restart: on-failure
-    command: bash -c 'sed -i -e "s/\(batch_size_warn_threshold:\).*/\\1 128KiB/;s/\(batch_size_fail_threshold:\).*/\\1 1024KiB/;s/\(materialized_views_enabled:\).*/\\1 true/" /etc/cassandra/cassandra.yaml && /usr/local/bin/docker-entrypoint.sh cassandra -f'
+    # Cassandra sólo lee cassandra.yaml: se copia encima cassandra_latest.yaml, la
+    # configuración para instalaciones nuevas (índices SAI por omisión, SSTables
+    # BTI, memtables trie, UnifiedCompactionStrategy), y después se ajusta. Las
+    # vistas materializadas se activan porque se usan en la sesión 6.
+    command: bash -c 'cp /etc/cassandra/cassandra_latest.yaml /etc/cassandra/cassandra.yaml && sed -i -e "s/\(storage_port:\).*/\\1 7070/;s/\(batch_size_warn_threshold:\).*/\\1 128KiB/;s/\(batch_size_fail_threshold:\).*/\\1 1024KiB/;s/\(materialized_views_enabled:\).*/\\1 true/" /etc/cassandra/cassandra.yaml && /usr/local/bin/docker-entrypoint.sh cassandra -f'
     healthcheck:
-      test: ["CMD-SHELL", "nodetool status"]
-      interval: 2m
-      start_period: 2m
-      timeout: 10s
-      retries: 3
+      test: ["CMD", "cqlsh", "-e", "SELECT now() FROM system.local;"]
+      interval: 30s
+      start_period: 90s
+      timeout: 15s
+      retries: 5
 
   notebook:
     image: "quay.io/jupyter/scipy-notebook:latest"
@@ -73,4 +86,6 @@ services:
       - cassandra-net
     depends_on:
       cassandra1:
+        condition: service_healthy
+      cassandra2:
         condition: service_healthy
